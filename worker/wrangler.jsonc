@@ -6,5 +6,6 @@
   "durable_objects": {
     "bindings": [{ "name": "CHAT_SESSION", "class_name": "ChatSession" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatSession"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatSession"] }],
+  "workflows": [{ "name": "escalation-workflow", "binding": "ESCALATION", "class_name": "EscalationWorkflow" }]
 }

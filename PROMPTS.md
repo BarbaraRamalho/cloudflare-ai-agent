@@ -64,3 +64,8 @@ Outcome: `POST /chat` calls Llama 3.3 70B through the Workers AI binding. A 10-e
 > yes (commit step 2 and continue to step 3)
 
 Outcome: `ChatSession` Durable Object (SQLite-backed), one per customer ID, stores the conversation. Last 20 messages are sent to the model, at most 200 are stored. Messages are saved only after a successful model call. Added `GET/DELETE /history`. Tested locally: follow-up question uses memory, a second customer is isolated, reset works, invalid ID rejected.
+
+## 11. Step 4: escalation Workflow
+> lets go ahead
+
+Outcome: the assistant writes an `[ESCALATE]` marker when a human should take over (marker is stripped before the customer sees it). A Cloudflare Workflow then runs: summarize the conversation with Llama (retries, with a fallback), save the summary, wait up to 24 hours for an `approval` event, record the decision. Ticket state lives in the customer's Durable Object. Admin endpoints (list tickets, approve or reject) require a bearer `ADMIN_TOKEN` and refuse everything if it is unset. Tested locally end to end: normal question gives no ticket, billing complaint opens a ticket, summary appears, approval without or with a wrong token gets 401, a valid approval gives status `escalated`, a second approval gets 409.
