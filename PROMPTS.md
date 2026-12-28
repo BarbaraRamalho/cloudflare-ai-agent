@@ -78,3 +78,8 @@ Outcome: the assistant writes an `[ESCALATE]` marker when a human should take ov
 Outcome: see the commits that follow: chat page and CORS (5a), abuse protection (5b), deploy (5c), README (5d).
 
 Deploy notes (5c): Worker at https://support-triage-worker.barb33.workers.dev, page at https://notenest-support.pages.dev (Pages direct upload). Production `ADMIN_TOKEN` set as a Worker secret and stored outside the repo. Live smoke test passed: chat, CORS, escalation, approval.
+
+## 13. Summary quality fix
+> yes, do the fix
+
+Outcome: the handoff summary prompt now asks for Issue, Context, Already told and Next step, and to ignore unrelated answered topics. Tested locally with a conversation that had unrelated questions before a billing complaint: the summary named only the billing issue.

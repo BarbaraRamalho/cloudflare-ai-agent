@@ -10,8 +10,13 @@ export type EscalationParams = {
 export type ApprovalPayload = { decision: "approve" | "reject" };
 
 const SUMMARY_PROMPT = `You write handoff notes for human support agents.
-Summarize the conversation in at most 5 short lines: the customer's problem, what the assistant already said, and what the agent should do next.
-No greetings.`;
+Write at most 4 short lines, in this order:
+Issue: the customer's current unresolved problem, which is why a human is needed.
+Context: only facts from the conversation that the agent needs for this issue (plan, dates, amounts).
+Already told: what the assistant already said about this issue.
+Next step: what the agent should do.
+Ignore topics that were already answered and are unrelated to the unresolved issue.
+Do not invent details. No greetings.`;
 
 // Runs once per escalation. Each step.do() result is saved, so a crash or restart
 // resumes after the last finished step instead of starting over.
