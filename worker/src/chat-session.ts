@@ -6,6 +6,9 @@ export const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const CONTEXT_MESSAGES = 20;
 // Hard cap on stored messages per customer, so storage cannot grow without bound.
 const MAX_STORED_MESSAGES = 200;
+// Each customer may send this many messages per hour. Cleared only by time, not by "New conversation".
+const MAX_MESSAGES_PER_HOUR = 30;
+const HOUR_MS = 60 * 60 * 1000;
 // The model puts this marker in its reply when a human should take over.
 // It is removed before the customer sees the reply.
 const ESCALATE_MARKER = "[ESCALATE]";
@@ -29,6 +32,8 @@ ${FAQ}`;
 export type StoredMessage = { role: "user" | "assistant"; content: string };
 
 export type TicketStatus = "summarizing" | "awaiting_approval" | "escalated" | "rejected" | "expired" | "failed";
+export type ChatResult = { rateLimited: true } | { rateLimited: false; reply: string; ticket: Ticket | null };
+
 export type Ticket = {
   id: string;
   status: TicketStatus;
@@ -50,6 +55,7 @@ export class ChatSession extends DurableObject<Env> {
           content TEXT NOT NULL,
           created_at INTEGER NOT NULL
         )`);
+      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS usage (ts INTEGER NOT NULL)");
       ctx.storage.sql.exec(`
         CREATE TABLE IF NOT EXISTS tickets (
           id TEXT PRIMARY KEY,
@@ -100,7 +106,19 @@ export class ChatSession extends DurableObject<Env> {
     );
   }
 
-  async chat(customerId: string, message: string): Promise<{ reply: string; ticket: Ticket | null }> {
+  // Records one message and reports whether the customer is still under the hourly limit.
+  private allowMessage(): boolean {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    sql.exec("DELETE FROM usage WHERE ts < ?", now - HOUR_MS);
+    const { n } = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM usage").one();
+    if (n >= MAX_MESSAGES_PER_HOUR) return false;
+    sql.exec("INSERT INTO usage (ts) VALUES (?)", now);
+    return true;
+  }
+
+  async chat(customerId: string, message: string): Promise<ChatResult> {
+    if (!this.allowMessage()) return { rateLimited: true };
     const history = this.getHistory(CONTEXT_MESSAGES);
 
     const result = (await this.env.AI.run(MODEL, {
@@ -133,7 +151,7 @@ export class ChatSession extends DurableObject<Env> {
     sql.exec("INSERT INTO messages (role, content, created_at) VALUES ('user', ?, ?)", message, now);
     sql.exec("INSERT INTO messages (role, content, created_at) VALUES ('assistant', ?, ?)", reply, now);
     sql.exec("DELETE FROM messages WHERE id <= (SELECT MAX(id) FROM messages) - ?", MAX_STORED_MESSAGES);
-    return { reply, ticket };
+    return { rateLimited: false, reply, ticket };
   }
 
   // Inserts the ticket row first, then starts the Workflow with the same ID.

@@ -90,6 +90,11 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (url.pathname.startsWith("/admin/")) return handleAdmin(request, env, url.pathname);
 
   if (url.pathname === "/chat" && request.method === "POST") {
+    // Per-IP limit, checked before doing any work. Approximate and per Cloudflare location.
+    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const { success } = await env.CHAT_LIMITER.limit({ key: ip });
+    if (!success) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
+
     let body: { customerId?: unknown; message?: unknown };
     try {
       body = (await request.json()) as typeof body;
@@ -104,7 +109,11 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
 
     try {
-      return json(await session.chat(body.customerId as string, message));
+      const result = await session.chat(body.customerId as string, message);
+      if (result.rateLimited) {
+        return json({ error: "You have reached the hourly message limit. Please try again later." }, 429);
+      }
+      return json({ reply: result.reply, ticket: result.ticket });
     } catch (err) {
       console.error("chat failed", err);
       return json({ error: "The assistant is unavailable right now. Please try again later." }, 503);

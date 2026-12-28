@@ -8,5 +8,6 @@
     "bindings": [{ "name": "CHAT_SESSION", "class_name": "ChatSession" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatSession"] }],
+  "ratelimits": [{ "name": "CHAT_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
   "workflows": [{ "name": "escalation-workflow", "binding": "ESCALATION", "class_name": "EscalationWorkflow" }]
 }
