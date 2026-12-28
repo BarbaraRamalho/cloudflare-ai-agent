@@ -76,3 +76,5 @@ Outcome: the assistant writes an `[ESCALATE]` marker when a human should take ov
 > In the end tell me how to test/run it
 
 Outcome: see the commits that follow: chat page and CORS (5a), abuse protection (5b), deploy (5c), README (5d).
+
+Deploy notes (5c): Worker at https://support-triage-worker.barb33.workers.dev, page at https://notenest-support.pages.dev (Pages direct upload). Production `ADMIN_TOKEN` set as a Worker secret and stored outside the repo. Live smoke test passed: chat, CORS, escalation, approval.
