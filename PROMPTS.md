@@ -54,3 +54,8 @@ Outcome: Cloudflare skills installed globally (`npx skills add cloudflare/skills
 > changed to barb33.workers.dev
 
 Outcome: hello-world Worker scaffolded in `worker/` (Wrangler, TypeScript), tested locally and deployed. The `workers.dev` subdomain was renamed to avoid exposing part of an email address.
+
+## 9. Step 2: chat with Llama 3.3
+> do the commit first, then continue
+
+Outcome: `POST /chat` calls Llama 3.3 70B through the Workers AI binding. A 10-entry FAQ for a fictional product (NoteNest) is placed in the system prompt. Input validation and a 503 on model failure. Tested locally: in-FAQ question answered, out-of-FAQ question declined, empty input rejected.
