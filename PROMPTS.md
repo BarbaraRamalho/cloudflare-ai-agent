@@ -69,3 +69,10 @@ Outcome: `ChatSession` Durable Object (SQLite-backed), one per customer ID, stor
 > lets go ahead
 
 Outcome: the assistant writes an `[ESCALATE]` marker when a human should take over (marker is stripped before the customer sees it). A Cloudflare Workflow then runs: summarize the conversation with Llama (retries, with a fallback), save the summary, wait up to 24 hours for an `approval` event, record the decision. Ticket state lives in the customer's Durable Object. Admin endpoints (list tickets, approve or reject) require a bearer `ADMIN_TOKEN` and refuse everything if it is unset. Tested locally end to end: normal question gives no ticket, billing complaint opens a ticket, summary appears, approval without or with a wrong token gets 401, a valid approval gives status `escalated`, a second approval gets 409.
+
+## 12. Steps 5a-5d
+> yes, do 5a, 5b, 5c and 5d
+> Commit first, so that I can then see the changes.
+> In the end tell me how to test/run it
+
+Outcome: see the commits that follow: chat page and CORS (5a), abuse protection (5b), deploy (5c), README (5d).
