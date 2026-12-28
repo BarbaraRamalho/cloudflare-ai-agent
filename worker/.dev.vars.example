@@ -1,0 +1,5 @@
+# Copy to .dev.vars for local development. .dev.vars is gitignored.
+# Secret that protects the admin endpoints. Generate one with: openssl rand -hex 24
+ADMIN_TOKEN=change-me
+# Origins allowed to call the Worker from a browser (overrides wrangler.jsonc locally).
+ALLOWED_ORIGINS=http://localhost:8788,http://127.0.0.1:8788

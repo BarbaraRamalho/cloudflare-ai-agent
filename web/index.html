@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NoteNest Support</title>
+  <style>
+    :root { color-scheme: light dark; --accent: #f6821f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.4 system-ui, sans-serif; display: flex; justify-content: center; }
+    main { width: 100%; max-width: 640px; height: 100dvh; display: flex; flex-direction: column; padding: 12px; gap: 8px; }
+    header { display: flex; justify-content: space-between; align-items: center; }
+    h1 { font-size: 1.1rem; margin: 0; }
+    #messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px; }
+    .msg { max-width: 85%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .user { align-self: flex-end; background: var(--accent); color: #111; }
+    .assistant { align-self: flex-start; background: rgba(128,128,128,.2); }
+    .error { align-self: center; color: #c0392b; font-size: .9rem; }
+    #ticket { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--accent); font-size: .9rem; }
+    form { display: flex; gap: 8px; }
+    input { flex: 1; padding: 10px; font: inherit; border-radius: 8px; border: 1px solid #888; }
+    button { padding: 10px 14px; font: inherit; border-radius: 8px; border: 0; background: var(--accent); color: #111; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    #reset { background: transparent; border: 1px solid #888; color: inherit; padding: 4px 10px; font-size: .85rem; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>NoteNest Support</h1>
+    <button id="reset" type="button">New conversation</button>
+  </header>
+  <div id="ticket" hidden role="status"></div>
+  <div id="messages" role="log" aria-live="polite"></div>
+  <form id="form">
+    <input id="input" autocomplete="off" maxlength="2000" placeholder="Ask a question about NoteNest..." aria-label="Your message" required>
+    <button id="send" type="submit">Send</button>
+  </form>
+</main>
+<script>
+  // The Worker API. Locally the Worker runs on port 8787 (wrangler dev).
+  const API_BASE = ["localhost", "127.0.0.1"].includes(location.hostname)
+    ? "http://localhost:8787"
+    : "https://support-triage-worker.barb33.workers.dev";
+
+  // Anonymous customer ID, created once per browser. The Worker uses it to find this customer's memory.
+  let customerId = localStorage.getItem("customerId");
+  if (!customerId) {
+    customerId = crypto.randomUUID();
+    localStorage.setItem("customerId", customerId);
+  }
+
+  const $ = (id) => document.getElementById(id);
+  const TICKET_TEXT = {
+    summarizing: "A support ticket was opened. Preparing a summary for a human agent...",
+    awaiting_approval: "Waiting for a human agent to review your case.",
+    escalated: "A human agent has taken over your case.",
+    rejected: "A human agent reviewed your case and did not escalate it.",
+    expired: "No agent responded within 24 hours. Please contact support by email.",
+    failed: "We could not open a support ticket. Please try again later.",
+  };
+  const isOpen = (t) => t && (t.status === "summarizing" || t.status === "awaiting_approval");
+
+  // textContent (never innerHTML), so model output cannot inject markup.
+  function addMessage(role, text) {
+    const div = document.createElement("div");
+    div.className = "msg " + role;
+    div.textContent = text;
+    $("messages").append(div);
+    $("messages").scrollTop = $("messages").scrollHeight;
+  }
+
+  function showTicket(ticket) {
+    $("ticket").hidden = !ticket;
+    if (ticket) $("ticket").textContent = "Ticket " + ticket.id.slice(0, 8) + ": " + (TICKET_TEXT[ticket.status] ?? ticket.status);
+  }
+
+  let pollTimer = null;
+  async function loadHistory() {
+    const res = await fetch(API_BASE + "/history?customerId=" + encodeURIComponent(customerId));
+    if (!res.ok) return null;
+    return res.json();
+  }
+
+  // While a ticket is open, check its status every 5 seconds.
+  function pollTicket(ticket) {
+    clearTimeout(pollTimer);
+    if (!isOpen(ticket)) return;
+    pollTimer = setTimeout(async () => {
+      try {
+        const data = await loadHistory();
+        if (data) { showTicket(data.tickets[0]); pollTicket(data.tickets[0]); }
+        else pollTicket(ticket);
+      } catch { pollTicket(ticket); }
+    }, 5000);
+  }
+
+  async function init() {
+    try {
+      const data = await loadHistory();
+      if (!data) throw new Error();
+      data.messages.forEach((m) => addMessage(m.role, m.content));
+      showTicket(data.tickets[0]);
+      pollTicket(data.tickets[0]);
+    } catch {
+      addMessage("error", "Could not load your conversation.");
+    }
+    if (!$("messages").children.length) addMessage("assistant", "Hi! I'm the NoteNest support assistant. How can I help?");
+  }
+
+  $("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = $("input").value.trim();
+    if (!text) return;
+    $("input").value = "";
+    addMessage("user", text);
+    $("send").disabled = true;
+    try {
+      const res = await fetch(API_BASE + "/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerId, message: text }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { addMessage("error", data.error ?? "Something went wrong."); return; }
+      addMessage("assistant", data.reply);
+      if (data.ticket) { showTicket(data.ticket); pollTicket(data.ticket); }
+    } catch {
+      addMessage("error", "Could not reach the server. Check your connection.");
+    } finally {
+      $("send").disabled = false;
+      $("input").focus();
+    }
+  });
+
+  $("reset").addEventListener("click", async () => {
+    if (!confirm("Start a new conversation? The current one will be deleted.")) return;
+    await fetch(API_BASE + "/history?customerId=" + encodeURIComponent(customerId), { method: "DELETE" });
+    clearTimeout(pollTimer);
+    $("messages").replaceChildren();
+    showTicket(undefined);
+    addMessage("assistant", "Hi! I'm the NoteNest support assistant. How can I help?");
+  });
+
+  init();
+</script>
+</body>
+</html>

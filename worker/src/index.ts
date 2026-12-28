@@ -31,6 +31,21 @@ async function isAdmin(request: Request, env: Env): Promise<boolean> {
   return diff === 0;
 }
 
+// CORS: the browser only lets the Pages site call this Worker if the response names that origin.
+// Allowed origins come from the ALLOWED_ORIGINS variable (comma-separated), never "*".
+function corsHeaders(request: Request, env: Env): Record<string, string> {
+  const origin = request.headers.get("Origin");
+  const allowed = (env.ALLOWED_ORIGINS ?? "").split(",").map((o) => o.trim());
+  if (!origin || !allowed.includes(origin)) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}
+
 async function handleAdmin(request: Request, env: Env, path: string): Promise<Response> {
   if (!(await isAdmin(request, env))) return json({ error: "Unauthorized." }, 401);
 
@@ -69,44 +84,55 @@ async function handleAdmin(request: Request, env: Env, path: string): Promise<Re
   return json({ error: "Not found." }, 404);
 }
 
+async function route(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+
+  if (url.pathname.startsWith("/admin/")) return handleAdmin(request, env, url.pathname);
+
+  if (url.pathname === "/chat" && request.method === "POST") {
+    let body: { customerId?: unknown; message?: unknown };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return json({ error: "Body must be valid JSON." }, 400);
+    }
+    const session = getSession(env, body.customerId);
+    if (!session) return json({ error: "'customerId' must be 8-64 characters: letters, digits, - or _." }, 400);
+    const { message } = body;
+    if (typeof message !== "string" || message.trim() === "" || message.length > 2000) {
+      return json({ error: "'message' must be a non-empty string of at most 2000 characters." }, 400);
+    }
+
+    try {
+      return json(await session.chat(body.customerId as string, message));
+    } catch (err) {
+      console.error("chat failed", err);
+      return json({ error: "The assistant is unavailable right now. Please try again later." }, 503);
+    }
+  }
+
+  if (url.pathname === "/history" && (request.method === "GET" || request.method === "DELETE")) {
+    const session = getSession(env, url.searchParams.get("customerId"));
+    if (!session) return json({ error: "Missing or invalid 'customerId'." }, 400);
+    if (request.method === "DELETE") {
+      await session.reset();
+      return json({ ok: true });
+    }
+    return json({ messages: await session.getHistory(), tickets: await session.getTickets() });
+  }
+
+  return new Response("Support triage worker. POST /chat to talk to the assistant.");
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
+    const cors = corsHeaders(request, env);
+    // Preflight: the browser asks permission before sending a POST with a JSON body.
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
-    if (url.pathname.startsWith("/admin/")) return handleAdmin(request, env, url.pathname);
-
-    if (url.pathname === "/chat" && request.method === "POST") {
-      let body: { customerId?: unknown; message?: unknown };
-      try {
-        body = (await request.json()) as typeof body;
-      } catch {
-        return json({ error: "Body must be valid JSON." }, 400);
-      }
-      const session = getSession(env, body.customerId);
-      if (!session) return json({ error: "'customerId' must be 8-64 characters: letters, digits, - or _." }, 400);
-      const { message } = body;
-      if (typeof message !== "string" || message.trim() === "" || message.length > 2000) {
-        return json({ error: "'message' must be a non-empty string of at most 2000 characters." }, 400);
-      }
-
-      try {
-        return json(await session.chat(body.customerId as string, message));
-      } catch (err) {
-        console.error("chat failed", err);
-        return json({ error: "The assistant is unavailable right now. Please try again later." }, 503);
-      }
-    }
-
-    if (url.pathname === "/history" && (request.method === "GET" || request.method === "DELETE")) {
-      const session = getSession(env, url.searchParams.get("customerId"));
-      if (!session) return json({ error: "Missing or invalid 'customerId'." }, 400);
-      if (request.method === "DELETE") {
-        await session.reset();
-        return json({ ok: true });
-      }
-      return json({ messages: await session.getHistory(), tickets: await session.getTickets() });
-    }
-
-    return new Response("Support triage worker. POST /chat to talk to the assistant.");
+    const response = await route(request, env);
+    const withCors = new Response(response.body, response);
+    for (const [name, value] of Object.entries(cors)) withCors.headers.set(name, value);
+    return withCors;
   },
 } satisfies ExportedHandler<Env>;

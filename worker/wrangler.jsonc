@@ -3,6 +3,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-28",
   "ai": { "binding": "AI" },
+  "vars": { "ALLOWED_ORIGINS": "https://notenest-support.pages.dev" },
   "durable_objects": {
     "bindings": [{ "name": "CHAT_SESSION", "class_name": "ChatSession" }]
   },
