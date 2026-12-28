@@ -2,5 +2,9 @@
   "name": "support-triage-worker",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-28",
-  "ai": { "binding": "AI" }
+  "ai": { "binding": "AI" },
+  "durable_objects": {
+    "bindings": [{ "name": "CHAT_SESSION", "class_name": "ChatSession" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatSession"] }]
 }

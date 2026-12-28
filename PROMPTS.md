@@ -59,3 +59,8 @@ Outcome: hello-world Worker scaffolded in `worker/` (Wrangler, TypeScript), test
 > do the commit first, then continue
 
 Outcome: `POST /chat` calls Llama 3.3 70B through the Workers AI binding. A 10-entry FAQ for a fictional product (NoteNest) is placed in the system prompt. Input validation and a 503 on model failure. Tested locally: in-FAQ question answered, out-of-FAQ question declined, empty input rejected.
+
+## 10. Step 3: Durable Object memory
+> yes (commit step 2 and continue to step 3)
+
+Outcome: `ChatSession` Durable Object (SQLite-backed), one per customer ID, stores the conversation. Last 20 messages are sent to the model, at most 200 are stored. Messages are saved only after a successful model call. Added `GET/DELETE /history`. Tested locally: follow-up question uses memory, a second customer is isolated, reset works, invalid ID rejected.
