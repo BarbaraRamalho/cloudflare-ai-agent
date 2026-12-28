@@ -34,3 +34,23 @@ Outcome: architecture split into a Worker (API, Durable Object, Workflow) and a 
 > lets do a first commit and git integration
 
 Outcome: failure traced to an empty GitHub repository. First commit and push prepared.
+
+## 6. Cloudflare login and cost check
+> lets do 1c
+> is there any danger that I'll have to pay anything for this project to work? or is all the tooling free?
+
+Outcome: `wrangler login` run (OAuth in browser). Current pricing docs checked: Workers AI, Durable Objects (SQLite) and Workflows all have free tiers sufficient for this project. Workers AI's 10,000 Neurons/day is the only limit likely to be reached (about 120 chat turns/day).
+
+## 7. Agent setup
+> I have clicked allow
+> Fetch and execute the appropriate instructions to set me up for Cloudflare from https://developers.cloudflare.com/agent-setup/prompt.md
+
+Outcome: Cloudflare skills installed globally (`npx skills add cloudflare/skills`) and the Cloudflare MCP server added to `~/.kiro/settings/mcp.json`. The optional `cf` CLI was skipped.
+
+## 8. First deploy and subdomain
+> okay, shall we move onto the next step?
+> yes, go ahead
+> I want to change the barbara-a-ramalho33 name. Where do I rename it?
+> changed to barb33.workers.dev
+
+Outcome: hello-world Worker scaffolded in `worker/` (Wrangler, TypeScript), tested locally and deployed. The `workers.dev` subdomain was renamed to avoid exposing part of an email address.
